@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mcp-swarm-router — 零依赖 MCP 联邦流量检视台</title>
+<style>
+  :root {
+    --bg: #0b1018;
+    --panel: #111827;
+    --panel-2: #0f172a;
+    --border: #243044;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --err: #ef4444;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 20px;
+    background: #0d1422;
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand h1 { margin: 0; font-size: 16px; letter-spacing: 0.2px; }
+  .brand .sub { color: var(--muted); font-size: 12px; }
+  .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    font-family: var(--mono);
+    border: 1px solid var(--border);
+    background: #162033;
+    color: var(--text);
+  }
+  .pill.ok { color: #86efac; border-color: #166534; background: #052e16; }
+  .pill.warn { color: #fcd34d; border-color: #92400e; background: #451a03; }
+  .pill.err { color: #fca5a5; border-color: #991b1b; background: #450a0a; }
+  .pill.info { color: #7dd3fc; border-color: #075985; background: #082f49; }
+  button, select, input, textarea {
+    font-family: inherit;
+    font-size: 12px;
+    color: var(--text);
+    background: #0f172a;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+  }
+  button {
+    cursor: pointer;
+    background: #172554;
+    border-color: #1d4ed8;
+    font-weight: 600;
+    transition: background 0.15s;
+  }
+  button:hover { background: #1e3a8a; }
+  button.secondary { background: #1e293b; border-color: #334155; }
+  button.secondary:hover { background: #334155; }
+  button.danger { background: #450a0a; border-color: #b91c1c; color: #fecaca; }
+  button.danger:hover { background: #7f1d1d; }
+  button.ok-btn { background: #052e16; border-color: #15803d; color: #bbf7d0; }
+  button.ok-btn:hover { background: #14532d; }
+  main { padding: 16px 20px 32px; max-width: 1480px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .kpi {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .kpi .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .kpi .val { font-size: 22px; font-weight: 700; font-family: var(--mono); margin-top: 2px; }
+  .breaker-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 14px;
+    background: #131c2e;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .panel-head h2 { margin: 0; font-size: 13px; font-weight: 600; }
+  .panel-body { padding: 12px 14px; }
+  .breaker-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .breaker-meta { flex: 1; min-width: 0; }
+  .breaker-meta .srv { font-family: var(--mono); font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+  .meter { height: 6px; background: #1e293b; border-radius: 999px; overflow: hidden; margin: 6px 0 4px; }
+  .meter > div { height: 100%; background: var(--accent); transition: width 0.2s; }
+  .two-col { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; }
+  @media (max-width: 1020px) { .two-col { grid-template-columns: 1fr; } }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid #1c2638; vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; background: #0f172a; }
+  tr:hover td { background: rgba(56, 189, 248, 0.04); }
+  .mono { font-family: var(--mono); }
+  .muted { color: var(--muted); }
+  pre {
+    margin: 0;
+    padding: 10px;
+    background: #070b12;
+    border: 1px solid #1e293b;
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    overflow: auto;
+    max-height: 240px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 720px) { .split { grid-template-columns: 1fr; } }
+  .scroll-box { max-height: 320px; overflow: auto; }
+  .btn-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .tag-list { display: flex; gap: 4px; flex-wrap: wrap; }
+  textarea { width: 100%; font-family: var(--mono); min-height: 82px; resize: vertical; }
+  .small { font-size: 11px; }
+  .drift-card {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    margin-bottom: 6px;
+    background: #0b1220;
+  }
+  .drift-card.breaking { border-color: #991b1b; background: #260d10; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+      <rect x="2" y="2" width="24" height="24" rx="6" fill="#082f49" stroke="#38bdf8" stroke-width="1.5"/>
+      <circle cx="9" cy="10" r="2.5" fill="#38bdf8"/>
+      <circle cx="19" cy="10" r="2.5" fill="#22c55e"/>
+      <circle cx="14" cy="19" r="2.5" fill="#f59e0b"/>
+      <path d="M9 12.5L14 16.5L19 12.5M11.5 10H16.5" stroke="#94a3b8" stroke-width="1.3"/>
+    </svg>
+    <div>
+      <h1>mcp-swarm-router</h1>
+      <div class="sub">零依赖 MCP 联邦网关 · RBAC 策略代理 · 双向 PII 脱敏 · 磁带回放调试台 (Zero-CDN)</div>
+    </div>
+  </div>
+  <div class="controls">
+    <span id="hdrIntegrity" class="pill ok">CHAIN: CHECKING</span>
+    <label class="small muted" for="roleSelect">模拟角色</label>
+    <select id="roleSelect">
+      <option value="viewer">viewer</option>
+      <option value="developer">developer</option>
+      <option value="operator">operator</option>
+      <option value="admin">admin</option>
+    </select>
+    <button id="refreshBtn" class="secondary">刷新遥测</button>
+  </div>
+</header>
+
+<main>
+  <section class="kpi-grid">
+    <div class="kpi"><div class="label">联邦下游服务</div><div class="val" id="kpiServers">0</div></div>
+    <div class="kpi"><div class="label">聚合工具数</div><div class="val" id="kpiTools">0</div></div>
+    <div class="kpi"><div class="label">审计事件总数</div><div class="val" id="kpiEvents">0</div></div>
+    <div class="kpi"><div class="label">RBAC 拦截 (-32003)</div><div class="val" id="kpiDenied" style="color:#fca5a5">0</div></div>
+    <div class="kpi"><div class="label">PII 双向脱敏次数</div><div class="val" id="kpiRedactions" style="color:#fcd34d">0</div></div>
+    <div class="kpi"><div class="label">哈希磁带条目</div><div class="val" id="kpiCassette" style="color:#86efac">0</div></div>
+  </section>
+
+  <section class="breaker-grid" id="breakerGrid"></section>
+
+  <div class="two-col">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>1. 联邦工具注册表 &amp; RBAC 角色模拟器</h2>
+        <span class="small muted" id="registryRoleNote">当前角色: viewer</span>
+      </div>
+      <div class="panel-body">
+        <div class="scroll-box">
+          <table>
+            <thead>
+              <tr><th>工具名 (Namespace)</th><th>权限决策</th><th>命中规则</th><th>操作</th></tr>
+            </thead>
+            <tbody id="registryBody"></tbody>
+          </table>
+        </div>
+        <div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px">
+          <div class="btn-row" style="margin-bottom:6px">
+            <strong class="small">实时调用 / 模拟面板</strong>
+            <input id="callTool" class="mono" style="width:180px" value="math.add" placeholder="tool name">
+            <button id="simBtn" class="secondary">RBAC 干跑模拟</button>
+            <button id="invokeBtn">真实执行调用</button>
+          </div>
+          <div class="split">
+            <div>
+              <div class="small muted" style="margin-bottom:3px">Arguments (JSON)</div>
+              <textarea id="callArgs">{"a": 12, "b": 30}</textarea>
+            </div>
+            <div>
+              <div class="small muted" style="margin-bottom:3px">Gateway JSON-RPC 响应</div>
+              <pre id="callOutput">点击“RBAC 干跑模拟”或“真实执行调用”</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>2. 实时 PII / 密钥双向脱敏 Diff</h2>
+        <div class="btn-row">
+          <button class="secondary small" data-preset="api">密钥+邮箱</button>
+          <button class="secondary small" data-preset="cn">身份证+手机+卡号</button>
+          <button class="secondary small" data-preset="json">Deploy JSON</button>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="small muted" style="margin-bottom:4px">输入合成敏感文本或 JSON（仅内存预览，不写入审计日志）</div>
+        <textarea id="scrubInput">Authorization: Bearer eyJhbGciOiJIUzI1NiIsDemoToken987654, email ops@example.com, mobile 13812345678, key sk-demo-abcdef1234567890</textarea>
+        <div class="btn-row" style="margin:8px 0">
+          <button id="scrubBtn">执行脱敏预览</button>
+          <span id="scrubCount" class="pill info">0 findings</span>
+        </div>
+        <div class="split">
+          <div>
+            <div class="small muted" style="margin-bottom:3px">脱敏前 (输入)</div>
+            <pre id="scrubBefore"></pre>
+          </div>
+          <div>
+            <div class="small muted" style="margin-bottom:3px">脱敏后 (安全输出)</div>
+            <pre id="scrubAfter"></pre>
+          </div>
+        </div>
+        <div style="margin-top:8px" class="scroll-box">
+          <table>
+            <thead><tr><th>类型</th><th>路径</th><th>原长度</th><th>SHA256 前缀</th><th>掩码</th></tr></thead>
+            <tbody id="scrubFindingsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2 style="display:inline-block;margin-right:10px">3. 哈希链磁带时间线 &amp; 离线回放 / Schema Drift 检视器</h2>
+        <span class="small mono muted" id="headHashLabel">head: -</span>
+      </div>
+      <div class="btn-row">
+        <button id="replayBtn" class="ok-btn">离线确定性回放 (0 Flakiness)</button>
+        <button id="driftBtn" class="danger">模拟 Schema Drift Diff</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div id="replayBanner" style="margin-bottom:10px"></div>
+      <div class="split">
+        <div class="scroll-box">
+          <table>
+            <thead><tr><th>#</th><th>工具</th><th>角色</th><th>耗时</th><th>Schema FP</th><th>Chain Hash</th></tr></thead>
+            <tbody id="cassetteBody"></tbody>
+          </table>
+        </div>
+        <div class="scroll-box" id="replayDiffBox">
+          <pre>点击“离线确定性回放”或“模拟 Schema Drift Diff”查看对比报告</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>4. 审计日志（零明文密钥留存 · W3C traceparent）</h2>
+      <span class="small muted" id="auditSummaryText"></span>
+    </div>
+    <div class="panel-body scroll-box">
+      <table>
+        <thead>
+          <tr><th>#</th><th>时间</th><th>决策</th><th>角色</th><th>工具</th><th>耗时</th><th>脱敏</th><th>traceparent</th><th>脱敏参数</th></tr>
+        </thead>
+        <tbody id="auditBody"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (ch) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+  }[ch]));
+
+  const SAMPLE_ARGS = {
+    "math.add": { a: 12, b: 30 },
+    "math.multiply": { a: 7, b: 6 },
+    "math.divide": { a: 100, b: 4 },
+    "math.stats": { values: [10, 20, 30, 40] },
+    "notes.list": {},
+    "notes.get": { id: "oncall-101" },
+    "notes.search": { query: "runbook" },
+    "notes.write": { id: "demo-note", title: "Demo", content: "Reach alice@example.com key sk-demo-1234567890abcdef" },
+    "notes.delete": { id: "arch-202" },
+    "ops.health": {},
+    "ops.status": { service: "core" },
+    "ops.logs": { service: "core", lines: 3 },
+    "ops.deploy": { service: "core", version: "v2.5.0", token: "sk-demo-deploy987654321" },
+    "ops.restart": { service: "core", force_fail: false }
+  };
+
+  const PRESETS = {
+    api: "Authorization: Bearer eyJhbGciOiJIUzI1NiIsDemoToken987654, email ops@example.com, key sk-demo-abcdef1234567890",
+    cn: "联系人: 13812345678, 身份证: 110101199001011234, 测试卡号: 4111 1111 1111 1111",
+    json: JSON.stringify({ service: "payments", token: "tok-super-secret-value-123", password: "demo-password-456", contact: "sre@example.com" }, null, 2)
+  };
+
+  async function api(path, opts) {
+    const res = await fetch(path, opts);
+    return res.json();
+  }
+
+  function breakerGaugeSvg(state, failures, threshold) {
+    const color = state === "CLOSED" ? "#22c55e" : state === "HALF_OPEN" ? "#f59e0b" : "#ef4444";
+    const ratio = Math.min(1, threshold > 0 ? failures / threshold : 0);
+    const arcLen = 100.5; // pi * 32
+    const dash = (ratio * arcLen).toFixed(1);
+    return `<svg width="82" height="54" viewBox="0 0 82 54" aria-label="circuit breaker gauge">
+      <path d="M9 44 A32 32 0 0 1 73 44" fill="none" stroke="#1e293b" stroke-width="8" stroke-linecap="round"/>
+      <path d="M9 44 A32 32 0 0 1 73 44" fill="none" stroke="${color}" stroke-width="8" stroke-linecap="round"
+        stroke-dasharray="${state === "OPEN" ? arcLen : dash} ${arcLen}"/>
+      <text x="41" y="42" text-anchor="middle" fill="${color}" font-family="ui-monospace, monospace" font-size="10" font-weight="700">${esc(state)}</text>
+    </svg>`;
+  }
+
+  function decisionPill(decision) {
+    const cls = decision === "ALLOW" ? "ok"
+      : (decision === "DENY" || decision === "ERROR" || decision === "CIRCUIT_OPEN") ? "err"
+      : (decision === "RATE_LIMITED" || decision === "TIMEOUT") ? "warn" : "info";
+    return `<span class="pill ${cls}">${esc(decision)}</span>`;
+  }
+
+  async function loadAll() {
+    const role = $("roleSelect").value;
+    const [status, reg, audit, cas] = await Promise.all([
+      api("/api/status"),
+      api(`/api/registry?role=${encodeURIComponent(role)}`),
+      api("/api/audit?limit=80"),
+      api("/api/cassette")
+    ]);
+    renderStatus(status, cas);
+    renderRegistry(reg);
+    renderAudit(audit);
+    renderCassette(cas);
+  }
+
+  function renderStatus(status, cas) {
+    $("kpiServers").textContent = status.gateway.server_count;
+    $("kpiTools").textContent = status.gateway.tool_count;
+    $("kpiEvents").textContent = status.audit.total_events || 0;
+    $("kpiDenied").textContent = (status.audit.by_decision && status.audit.by_decision.DENY) || 0;
+    $("kpiRedactions").textContent = status.audit.total_redactions || 0;
+    $("kpiCassette").textContent = cas.entry_count || 0;
+
+    const badge = $("hdrIntegrity");
+    if (cas.valid) {
+      badge.className = "pill ok";
+      badge.textContent = `CHAIN VALID · ${cas.entry_count}`;
+    } else {
+      badge.className = "pill err";
+      badge.textContent = `CHAIN TAMPERED`;
+    }
+
+    const grid = $("breakerGrid");
+    grid.innerHTML = Object.entries(status.servers).map(([ns, info]) => {
+      const cb = info.circuit_breaker;
+      const rl = info.rate_limiter;
+      const pct = Math.max(0, Math.min(100, (rl.tokens_available / rl.burst) * 100));
+      const stateCls = cb.state === "CLOSED" ? "ok" : cb.state === "HALF_OPEN" ? "warn" : "err";
+      const extraBtn = ns === "ops"
+        ? `<button class="danger small" data-trip-ops="1">注入故障</button>`
+        : "";
+      return `<div class="breaker-card">
+        ${breakerGaugeSvg(cb.state, cb.consecutive_failures, cb.failure_threshold)}
+        <div class="breaker-meta">
+          <div class="srv">${esc(ns)} <span class="pill ${stateCls}">${esc(cb.state)}</span>
+            <span class="small muted">${esc(info.transport.kind)} · ${info.tool_count} tools</span></div>
+          <div class="small muted">连续失败 ${cb.consecutive_failures}/${cb.failure_threshold} · 熔断次数 ${cb.total_opens} · 冷却 ${cb.cooldown_remaining_s}s</div>
+          <div class="meter"><div style="width:${pct.toFixed(0)}%"></div></div>
+          <div class="btn-row" style="justify-content:space-between">
+            <span class="small muted mono">bucket ${rl.tokens_available}/${rl.burst} (rej ${rl.rejected_total})</span>
+            <span class="btn-row">
+              ${extraBtn}
+              <button class="secondary small" data-reset="${esc(ns)}">Reset</button>
+            </span>
+          </div>
+        </div>
+      </div>`;
+    }).join("");
+
+    grid.querySelectorAll("[data-reset]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await api("/api/breaker/reset", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ server: btn.dataset.reset })
+        });
+        loadAll();
+      });
+    });
+    grid.querySelectorAll("[data-trip-ops]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await api("/api/invoke", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ role: "admin", tool: "ops.restart", arguments: { service: "core", force_fail: true } })
+        });
+        loadAll();
+      });
+    });
+  }
+
+  function renderRegistry(reg) {
+    $("registryRoleNote").textContent = `当前角色: ${reg.role}`;
+    $("registryBody").innerHTML = reg.tools.map((t) => {
+      const badge = t.allowed ? `<span class="pill ok">ALLOW</span>` : `<span class="pill err">403 DENY</span>`;
+      const rule = t.matched_pattern ? `${t.reason} (${t.matched_pattern})` : t.reason;
+      return `<tr>
+        <td><div class="mono"><strong>${esc(t.name)}</strong></div><div class="small muted">${esc(t.description)}</div></td>
+        <td>${badge}</td>
+        <td class="small mono muted">${esc(rule)}</td>
+        <td><button class="secondary small" data-pick="${esc(t.name)}">载入</button></td>
+      </tr>`;
+    }).join("");
+    $("registryBody").querySelectorAll("[data-pick]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const name = btn.dataset.pick;
+        $("callTool").value = name;
+        $("callArgs").value = JSON.stringify(SAMPLE_ARGS[name] || {}, null, 2);
+      });
+    });
+  }
+
+  function renderCassette(cas) {
+    $("headHashLabel").textContent = `head: ${(cas.head_hash || "").slice(0, 18)}...`;
+    const entries = cas.entries || [];
+    $("cassetteBody").innerHTML = entries.map((e) => `<tr>
+      <td class="mono">${esc(e.seq)}</td>
+      <td class="mono">${esc(e.tool)}</td>
+      <td><span class="pill info">${esc(e.role)}</span></td>
+      <td class="mono">${esc(e.latency_ms)}ms</td>
+      <td class="mono muted">${esc((e.schema_fingerprint || "").slice(0, 10))}</td>
+      <td class="mono muted">${esc((e.hash || "").slice(0, 12))}</td>
+    </tr>`).join("") || `<tr><td colspan="6" class="muted">暂无录制记录</td></tr>`;
+  }
+
+  function renderAudit(audit) {
+    const byCat = audit.summary.redactions_by_category || {};
+    const catStr = Object.entries(byCat).map(([k, v]) => `${k}:${v}`).join(" · ");
+    $("auditSummaryText").textContent = catStr ? `脱敏分类: ${catStr}` : "暂无脱敏事件";
+    $("auditBody").innerHTML = (audit.entries || []).map((e) => `<tr>
+      <td class="mono">${esc(e.seq)}</td>
+      <td class="mono small muted">${esc((e.timestamp || "").slice(11, 23))}</td>
+      <td>${decisionPill(e.decision)}</td>
+      <td class="mono">${esc(e.role)}</td>
+      <td class="mono">${esc(e.tool)}</td>
+      <td class="mono">${esc(e.latency_ms)}ms</td>
+      <td>${e.redaction_count > 0 ? `<span class="pill warn">${e.redaction_count}</span>` : `<span class="muted">0</span>`}</td>
+      <td class="mono small muted">${esc((e.traceparent || "").slice(0, 22))}…</td>
+      <td class="mono small muted">${esc(JSON.stringify(e.arguments || {})).slice(0, 70)}</td>
+    </tr>`).join("");
+  }
+
+  async function runScrubPreview() {
+    const raw = $("scrubInput").value;
+    let payload = raw;
+    try { payload = JSON.parse(raw); } catch (_) {}
+    const res = await api("/api/scrub-preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ payload })
+    });
+    $("scrubCount").textContent = `${res.finding_count} findings`;
+    $("scrubCount").className = res.finding_count > 0 ? "pill warn" : "pill ok";
+    $("scrubBefore").textContent = typeof res.before === "string" ? res.before : JSON.stringify(res.before, null, 2);
+    $("scrubAfter").textContent = typeof res.after === "string" ? res.after : JSON.stringify(res.after, null, 2);
+    $("scrubFindingsBody").innerHTML = (res.findings || []).map((f) => `<tr>
+      <td><span class="pill warn">${esc(f.category)}</span></td>
+      <td class="mono small">${esc(f.path)}</td>
+      <td class="mono">${esc(f.original_len)}</td>
+      <td class="mono small">${esc(f.sha256_prefix)}</td>
+      <td class="mono small">${esc(f.mask)}</td>
+    </tr>`).join("") || `<tr><td colspan="5" class="muted">未检测到敏感信息</td></tr>`;
+  }
+
+  async function runReplay(simulateDrift) {
+    const res = await api("/api/cassette/replay", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ simulate_drift: simulateDrift })
+    });
+    const banner = $("replayBanner");
+    if (!res.valid) {
+      banner.innerHTML = `<span class="pill err">TAMPER DETECTED</span>`;
+      $("replayDiffBox").innerHTML = `<pre>${esc(JSON.stringify(res, null, 2))}</pre>`;
+      return;
+    }
+    const cls = res.has_breaking_drift ? "err" : "ok";
+    banner.innerHTML = `<span class="pill ${cls}">${esc(res.mode)}</span>
+      <span class="pill ok">Parity ${res.parity_ok}/${res.total}</span>
+      <span class="pill ${res.drift_count > 0 ? "warn" : "info"}">Drift ${res.drift_count}</span>
+      <span class="pill ${res.breaking_count > 0 ? "err" : "info"}">Breaking ${res.breaking_count}</span>`;
+    $("replayDiffBox").innerHTML = (res.items || []).map((item) => {
+      const d = item.drift || {};
+      if (!d.has_drift && item.exact_match) {
+        return `<div class="drift-card"><span class="pill ok">PARITY</span> <span class="mono">#${esc(item.seq)} ${esc(item.tool)}</span></div>`;
+      }
+      const details = (d.diffs || []).map((df) =>
+        `<div class="mono small">• ${esc(df.kind)} <strong>${esc(df.path)}</strong>: ${esc(df.baseline)} → ${esc(df.current)} ${df.breaking ? "[BREAKING]" : "[non-breaking]"}</div>`
+      ).join("");
+      return `<div class="drift-card ${d.breaking ? "breaking" : ""}">
+        <div><span class="pill ${d.breaking ? "err" : "warn"}">${esc(d.summary)}</span> <span class="mono">#${esc(item.seq)} ${esc(item.tool)}</span></div>
+        ${details}
+      </div>`;
+    }).join("") || `<pre>无回放条目</pre>`;
+  }
+
+  $("roleSelect").addEventListener("change", loadAll);
+  $("refreshBtn").addEventListener("click", loadAll);
+  $("simBtn").addEventListener("click", async () => {
+    const res = await api("/api/simulate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ role: $("roleSelect").value, tool: $("callTool").value.trim() })
+    });
+    $("callOutput").textContent = JSON.stringify(res, null, 2);
+  });
+  $("invokeBtn").addEventListener("click", async () => {
+    let args = {};
+    try { args = JSON.parse($("callArgs").value || "{}"); }
+    catch (e) { $("callOutput").textContent = "Arguments JSON 解析失败: " + e.message; return; }
+    const res = await api("/api/invoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ role: $("roleSelect").value, tool: $("callTool").value.trim(), arguments: args })
+    });
+    $("callOutput").textContent = JSON.stringify(res, null, 2);
+    loadAll();
+  });
+  $("scrubBtn").addEventListener("click", runScrubPreview);
+  document.querySelectorAll("[data-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      $("scrubInput").value = PRESETS[btn.dataset.preset] || "";
+      runScrubPreview();
+    });
+  });
+  $("replayBtn").addEventListener("click", () => runReplay(false));
+  $("driftBtn").addEventListener("click", () => runReplay(true));
+
+  loadAll();
+  runScrubPreview();
+})();
+</script>
+</body>
+</html>

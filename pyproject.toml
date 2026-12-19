@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mcp-swarm-router"
+version = "0.1.0"
+description = "零依赖 MCP 联邦网关、RBAC 策略代理与录制回放调试器"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [{ name = "苏炜炜" }]
+keywords = ["mcp", "json-rpc", "rbac", "pii-scrubbing", "circuit-breaker", "cassette", "replay", "zero-dependency"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Security",
+    "Topic :: Software Development :: Testing",
+]
+dependencies = []
+
+[project.scripts]
+mcp-swarm-router = "mcprouter.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["mcprouter*"]
+
+[tool.setuptools.package-data]
+mcprouter = ["static/*.html"]
